@@ -17,9 +17,92 @@ const STARTER_QUESTIONS = [
   "What is total revenue, orders, and profit?",
 ];
 
+const ICONS = {
+  upload: "M12 16V4M6 10l6-6 6 6M4 20h16",
+  download: "M12 4v12M6 10l6 6 6-6M4 20h16",
+  table: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M3 15h18M9 3v18",
+  close: "M6 6l12 12M18 6 6 18",
+  sparkle: "M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z",
+  revenue: "M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
+  orders: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0",
+  profit: "M3 17l6-6 4 4 8-8M14 7h7v7",
+  globe: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20",
+  insight: "M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5",
+  check: "M20 6 9 17l-5-5",
+};
+
+function Icon({ name, size = 18, strokeWidth = 2 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
 function money(val) {
   if (val === null || val === undefined) return "—";
   return `$${Number(val).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+}
+
+function compactMoney(val) {
+  const n = Number(val) || 0;
+  if (Math.abs(n) >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(n) >= 1_000) return `$${Math.round(n / 1_000)}k`;
+  return `$${Math.round(n)}`;
+}
+
+function niceMax(value) {
+  if (value <= 0) return 4;
+  const rough = value / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].find((s) => s * magnitude >= rough) * magnitude;
+  return step * 4;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function periodLabel(period) {
+  const match = /^(\d{4})-(\d{2})$/.exec(period);
+  return match ? MONTHS[Number(match[2]) - 1] ?? period : period;
+}
+
+function Sparkline({ values }) {
+  if (!values || values.length < 2) return null;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const points = values
+    .map((v, i) => {
+      const x = (i * 96) / (values.length - 1);
+      const y = 28 - ((v - min) / (max - min || 1)) * 24;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  return (
+    <svg className="sparkline" width="88" height="30" viewBox="0 0 96 32" fill="none" aria-hidden="true">
+      <polyline points={points} />
+    </svg>
+  );
+}
+
+function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <i style={{ height: 7 }} />
+      <i style={{ height: 12 }} />
+      <i style={{ height: 17 }} />
+    </span>
+  );
 }
 
 export default function App() {
@@ -138,9 +221,14 @@ export default function App() {
 
   const cr = report?.dataset?.cleaning_report;
   const kpis = report?.kpis;
-  const maxTrend = Math.max(1, ...(report?.trend?.map((t) => t.value) || [1]));
+  const trend = report?.trend || [];
+  const trendValues = trend.map((t) => t.value);
+  const chartMax = niceMax(Math.max(0, ...trendValues));
+  const peakValue = Math.max(0, ...trendValues);
   const maxCat = Math.max(1, ...(report?.by_category?.map((c) => c.value) || [1]));
   const maxReg = Math.max(1, ...(report?.by_region?.map((r) => r.value) || [1]));
+  const totalRegion = (report?.by_region || []).reduce((sum, r) => sum + r.value, 0) || 1;
+  const totalCategory = (report?.by_category || []).reduce((sum, c) => sum + c.value, 0) || 1;
 
   const filteredRows = (preview?.rows || []).filter((row) => {
     if (!tableFilter.trim()) return true;
@@ -148,48 +236,57 @@ export default function App() {
     return Object.values(row).some((v) => String(v).toLowerCase().includes(needle));
   });
 
+  const hygieneSteps = cr
+    ? [
+        { label: "Raw rows read", value: cr.raw_rows, tone: "neutral" },
+        { label: "Duplicates removed", value: cr.duplicates_removed, tone: "warn" },
+        { label: "Empty rows dropped", value: cr.empty_rows_removed, tone: "warn" },
+        { label: "Currency cells fixed", value: cr.currency_cells_normalized, tone: "info" },
+        { label: "Clean rows saved", value: cr.cleaned_rows, tone: "done" },
+      ]
+    : [];
+
   return (
     <div className="ml-shell">
       <aside className="ml-sidebar">
         <div className="ml-brand">
-          <svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-            <rect x="1" y="1" width="38" height="38" rx="11" fill="#ECFDF5" stroke="#A7F3D0" strokeWidth="1.5" />
-            <rect x="9" y="21" width="5" height="10" rx="2" fill="#10B981" />
-            <rect x="17.5" y="14" width="5" height="17" rx="2" fill="#059669" />
-            <rect x="26" y="9" width="5" height="22" rx="2" fill="#047857" />
-          </svg>
+          <BrandMark />
           <div>
             <strong>MetricLens AI</strong>
-            <span>Reporting &amp; BI Studio</span>
+            <span>Reporting studio</span>
           </div>
         </div>
 
-        <div className="ml-upload-box">
-          <label className="btn btn-primary full">
-            {busyUpload ? "Processing…" : "+ Upload CSV / Excel"}
-            <input
-              type="file"
-              accept=".csv,.xlsx,.xls"
-              onChange={handleFileUpload}
-              disabled={busyUpload}
-              hidden
-            />
-          </label>
-          <button
-            type="button"
-            className="btn btn-soft full"
-            onClick={handleLoadSample}
+        <label className={`ml-dropzone${busyUpload ? " is-busy" : ""}`}>
+          <span className="ml-dropzone__icon">
+            <Icon name="upload" />
+          </span>
+          <span className="ml-dropzone__title">
+            {busyUpload ? "Processing…" : "Upload spreadsheet"}
+          </span>
+          <span className="ml-dropzone__hint">CSV, XLSX or XLS</span>
+          <input
+            type="file"
+            accept=".csv,.xlsx,.xls"
+            onChange={handleFileUpload}
             disabled={busyUpload}
-          >
-            Load Sample Messy Sales CSV
-          </button>
-        </div>
+            hidden
+          />
+        </label>
+        <button
+          type="button"
+          className="btn btn-sidebar"
+          onClick={handleLoadSample}
+          disabled={busyUpload}
+        >
+          Load sample sales data
+        </button>
 
         <div className="ml-ds-section">
-          <span className="ml-label">DATASETS ({datasets.length})</span>
+          <span className="ml-label">Datasets ({datasets.length})</span>
           <div className="ml-ds-list">
             {datasets.length === 0 ? (
-              <p className="muted small">Upload a spreadsheet or load the sample dataset to start.</p>
+              <p className="ml-ds-empty">Upload a spreadsheet or load the sample data to start.</p>
             ) : (
               datasets.map((ds) => (
                 <div
@@ -201,304 +298,411 @@ export default function App() {
                     className="ml-ds-btn"
                     onClick={() => handleSelectDataset(ds.id)}
                   >
-                    <strong>{ds.name}</strong>
-                    <small>{ds.row_count} cleaned rows</small>
+                    <Icon name="table" />
+                    <span>
+                      <strong>{ds.name}</strong>
+                      <small>{ds.row_count} cleaned rows</small>
+                    </span>
                   </button>
                   <button
                     type="button"
                     className="ml-del-btn"
                     title="Delete dataset"
+                    aria-label={`Delete ${ds.name}`}
                     onClick={() => handleDelete(ds.id)}
                   >
-                    &times;
+                    <Icon name="close" size={14} />
                   </button>
                 </div>
               ))
             )}
           </div>
         </div>
+
+        <p className="ml-sidebar__foot">Data stays in your local SQL workspace.</p>
       </aside>
 
-      <main className="ml-main">
-        <header className="ml-header">
-          <div>
-            <h1>{report ? report.dataset.name : "Automated Business Reporting"}</h1>
-            <p className="muted">
-              {report
-                ? `Source file: ${report.dataset.filename} · SQL Table: ${report.dataset.table_name}`
-                : "Upload messy Excel or CSV files to auto-clean, chart KPIs, and query with AI."}
-            </p>
+      <div className="ml-main">
+        <header className="ml-topbar">
+          <div className="ml-crumbs">
+            Datasets <span>/</span> <b>{report ? report.dataset.name : "Overview"}</b>
           </div>
           {report ? (
-            <div className="ml-header-actions">
-              <a
-                className="btn btn-ghost"
-                href={getExportUrl(report.dataset.id)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Export Cleaned CSV &darr;
-              </a>
-            </div>
+            <a
+              className="btn btn-outline"
+              href={getExportUrl(report.dataset.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Icon name="download" size={16} />
+              Export cleaned CSV
+            </a>
           ) : null}
         </header>
 
-        {error ? <p className="alert alert--error">{error}</p> : null}
+        <main className="ml-content">
+          {error ? <p className="alert alert--error">{error}</p> : null}
 
-        {loading ? (
-          <div className="panel muted">Loading analytics workspace…</div>
-        ) : !report ? (
-          <section className="panel hero-empty">
-            <span className="badge badge--blue">EXCEL &amp; CSV AUTOMATION + AI SQL</span>
-            <h2>Turn messy spreadsheets into executive reports in seconds.</h2>
-            <p className="muted">
-              Click <strong>Load Sample Messy Sales CSV</strong> on the left (164 sales rows with 10 injected duplicates,
-              5 blank rows, mixed dates, and currency strings) or upload your own `.csv` / `.xlsx` file.
-            </p>
-            <button type="button" className="btn btn-primary" onClick={handleLoadSample} disabled={busyUpload}>
-              {busyUpload ? "Cleaning Dataset…" : "Try With Sample Sales Data"}
-            </button>
-          </section>
-        ) : (
-          <>
-            {/* Data Hygiene Banner */}
-            <section className="hygiene-strip">
-              <div className="hyg-item">
-                <span>Raw Rows</span>
-                <strong>{cr.raw_rows}</strong>
-              </div>
-              <div className="hyg-item">
-                <span>Cleaned Rows</span>
-                <strong className="text-emerald">{cr.cleaned_rows}</strong>
-              </div>
-              <div className="hyg-item">
-                <span>Duplicates Removed</span>
-                <strong>{cr.duplicates_removed}</strong>
-              </div>
-              <div className="hyg-item">
-                <span>Empty Rows Dropped</span>
-                <strong>{cr.empty_rows_removed}</strong>
-              </div>
-              <div className="hyg-item">
-                <span>Currency Cells Fixed</span>
-                <strong>{cr.currency_cells_normalized}</strong>
-              </div>
-            </section>
-
-            {/* KPI Cards */}
-            <section className="kpi-grid">
-              <div className="kpi-card">
-                <span>Total Revenue</span>
-                <strong>{money(kpis.total_revenue)}</strong>
-                <small>{kpis.total_units} total units</small>
-              </div>
-              <div className="kpi-card">
-                <span>Cleaned Records</span>
-                <strong>{kpis.total_records}</strong>
-                <small>Avg {money(kpis.avg_order_value)} / order</small>
-              </div>
-              <div className="kpi-card">
-                <span>{kpis.total_profit !== null ? "Gross Profit" : "Top Category"}</span>
-                <strong className="text-emerald">
-                  {kpis.total_profit !== null ? money(kpis.total_profit) : kpis.top_category}
-                </strong>
-                <small>
-                  {kpis.margin_pct !== null ? `${kpis.margin_pct}% gross margin` : "Highest revenue share"}
-                </small>
-              </div>
-              <div className="kpi-card">
-                <span>Top Region</span>
-                <strong className="text-blue">{kpis.top_region}</strong>
-                <small>Category leader: {kpis.top_category}</small>
-              </div>
-            </section>
-
-            {/* Charts Grid */}
-            <section className="charts-grid">
-              <div className="panel">
-                <div className="panel-head">
-                  <h2>Monthly Revenue Trend</h2>
-                  <span className="badge badge--blue">{report.trend.length} periods</span>
+          {loading ? (
+            <div className="card ml-loading">
+              <span className="spinner" aria-hidden="true" />
+              Loading analytics workspace…
+            </div>
+          ) : !report ? (
+            <section className="ml-hero ml-hero--empty">
+              <div className="ml-hero__grid" aria-hidden="true" />
+              <div className="ml-hero__glow" aria-hidden="true" />
+              <div className="ml-hero__body">
+                <span className="pill pill--dark">Excel &amp; CSV automation + AI SQL</span>
+                <h1>Turn messy spreadsheets into executive reports in seconds.</h1>
+                <p>
+                  Load the sample sales file (164 rows with injected duplicates, blank rows, mixed dates and
+                  currency strings) or upload your own <code>.csv</code> / <code>.xlsx</code> file. MetricLens
+                  cleans it, stores it as a SQL table and builds the report for you.
+                </p>
+                <div className="ml-hero__actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    onClick={handleLoadSample}
+                    disabled={busyUpload}
+                  >
+                    {busyUpload ? "Cleaning dataset…" : "Try with sample sales data"}
+                  </button>
+                  <label className="btn btn-ghost-dark btn-lg">
+                    <Icon name="upload" size={16} />
+                    Upload a file
+                    <input
+                      type="file"
+                      accept=".csv,.xlsx,.xls"
+                      onChange={handleFileUpload}
+                      disabled={busyUpload}
+                      hidden
+                    />
+                  </label>
                 </div>
-                {report.trend.length === 0 ? (
-                  <p className="muted">No date column detected for trend charting.</p>
-                ) : (
-                  <div className="bar-chart">
-                    {report.trend.map((pt) => (
-                      <div className="bar-col" key={pt.period} title={`${pt.period}: ${money(pt.value)}`}>
-                        <span className="bar-label">{pt.period.slice(2)}</span>
-                        <div
-                          className="bar-fill"
-                          style={{ height: `${Math.max(10, (pt.value / maxTrend) * 100)}%` }}
-                        />
-                        <span className="bar-val">${Math.round(pt.value / 1000)}k</span>
-                      </div>
-                    ))}
+              </div>
+            </section>
+          ) : (
+            <>
+              <section className="ml-hero">
+                <div className="ml-hero__grid" aria-hidden="true" />
+                <div className="ml-hero__glow" aria-hidden="true" />
+                <div className="ml-hero__body">
+                  <div className="ml-hero__chips">
+                    <span className="pill pill--teal">
+                      <Icon name="check" size={12} strokeWidth={3} />
+                      Cleaned automatically
+                    </span>
+                    <span className="pill pill--dark mono">
+                      {report.dataset.filename} → {report.dataset.table_name}
+                    </span>
                   </div>
-                )}
-              </div>
-
-              <div className="panel">
-                <div className="panel-head">
-                  <h2>Revenue by Category &amp; Region</h2>
+                  <h1>{report.dataset.name}</h1>
+                  <p>
+                    Generated from {cr.raw_rows} raw spreadsheet rows · {cr.cleaned_rows} clean rows stored in SQL
+                  </p>
                 </div>
-                <div className="split-bars">
-                  <div>
-                    <span className="ml-label">TOP CATEGORIES</span>
+                <div className="ml-steps">
+                  {hygieneSteps.map((step, idx) => (
+                    <div className="ml-step" key={step.label}>
+                      <span className={`ml-step__label ml-step--${step.tone}`}>
+                        <i>{idx + 1}</i>
+                        {step.label}
+                      </span>
+                      <strong>{step.value}</strong>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="kpi-grid">
+                <div className="card kpi-card">
+                  <div className="kpi-card__top">
+                    <span className="icon-tile icon-tile--teal"><Icon name="revenue" /></span>
+                    <Sparkline values={trendValues} />
+                  </div>
+                  <span className="kpi-card__label">Total revenue</span>
+                  <strong>{money(kpis.total_revenue)}</strong>
+                  <small>{kpis.total_units} total units</small>
+                </div>
+                <div className="card kpi-card">
+                  <div className="kpi-card__top">
+                    <span className="icon-tile icon-tile--blue"><Icon name="orders" /></span>
+                  </div>
+                  <span className="kpi-card__label">Cleaned records</span>
+                  <strong>{kpis.total_records}</strong>
+                  <small>Avg {money(kpis.avg_order_value)} / order</small>
+                </div>
+                <div className="card kpi-card">
+                  <div className="kpi-card__top">
+                    <span className="icon-tile icon-tile--green"><Icon name="profit" /></span>
+                  </div>
+                  <span className="kpi-card__label">
+                    {kpis.total_profit !== null ? "Gross profit" : "Top category"}
+                  </span>
+                  <strong>
+                    {kpis.total_profit !== null ? money(kpis.total_profit) : kpis.top_category}
+                  </strong>
+                  <small>
+                    {kpis.margin_pct !== null ? `${kpis.margin_pct}% gross margin` : "Highest revenue share"}
+                  </small>
+                </div>
+                <div className="card kpi-card">
+                  <div className="kpi-card__top">
+                    <span className="icon-tile icon-tile--violet"><Icon name="globe" /></span>
+                  </div>
+                  <span className="kpi-card__label">Top region</span>
+                  <strong>{kpis.top_region}</strong>
+                  <small>Category leader: {kpis.top_category}</small>
+                </div>
+              </section>
+
+              <section className="row row--charts">
+                <div className="card panel">
+                  <div className="panel-head">
+                    <div>
+                      <h2>Revenue trend</h2>
+                      <p>Monthly revenue across {trend.length} period{trend.length === 1 ? "" : "s"}</p>
+                    </div>
+                    <div className="panel-head__stat">
+                      <strong>{compactMoney(peakValue)}</strong>
+                      <span>best period</span>
+                    </div>
+                  </div>
+                  {trend.length === 0 ? (
+                    <p className="muted">No date column detected for trend charting.</p>
+                  ) : (
+                    <div className="chart">
+                      <div className="chart__axis" aria-hidden="true">
+                        {[1, 0.75, 0.5, 0.25, 0].map((f) => (
+                          <span key={f}>{compactMoney(chartMax * f)}</span>
+                        ))}
+                      </div>
+                      <div className="chart__body">
+                        <div className="chart__plot">
+                          {trend.map((pt) => (
+                            <div
+                              className="chart__col"
+                              key={pt.period}
+                              title={`${pt.period}: ${money(pt.value)}`}
+                            >
+                              <span className="chart__value">{compactMoney(pt.value)}</span>
+                              <div
+                                className={`chart__bar${pt.value === peakValue ? " is-peak" : ""}`}
+                                style={{ height: `${Math.max(2, (pt.value / chartMax) * 100)}%` }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="chart__labels">
+                          {trend.map((pt) => (
+                            <span key={pt.period}>{periodLabel(pt.period)}</span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="card panel">
+                  <div className="panel-head">
+                    <div>
+                      <h2>Category &amp; region mix</h2>
+                      <p>Share of total revenue</p>
+                    </div>
+                  </div>
+                  <div className="mix">
+                    <span className="ml-label ml-label--dark">Top categories</span>
                     {report.by_category.map((c) => (
                       <div className="h-row" key={c.label}>
-                        <span>{c.label}</span>
+                        <div className="h-row__top">
+                          <span>{c.label}</span>
+                          <span>
+                            <b>{money(c.value)}</b>
+                            <em>{Math.round((c.value / totalCategory) * 100)}%</em>
+                          </span>
+                        </div>
                         <div className="h-track">
                           <div className="h-fill" style={{ width: `${(c.value / maxCat) * 100}%` }} />
                         </div>
-                        <strong>{money(c.value)}</strong>
                       </div>
                     ))}
-                  </div>
-                  <div>
-                    <span className="ml-label">TOP REGIONS</span>
+                    <span className="ml-label ml-label--dark ml-label--spaced">Top regions</span>
                     {report.by_region.map((r) => (
                       <div className="h-row" key={r.label}>
-                        <span>{r.label}</span>
+                        <div className="h-row__top">
+                          <span>{r.label}</span>
+                          <span>
+                            <b>{money(r.value)}</b>
+                            <em>{Math.round((r.value / totalRegion) * 100)}%</em>
+                          </span>
+                        </div>
                         <div className="h-track">
-                          <div className="h-fill green" style={{ width: `${(r.value / maxReg) * 100}%` }} />
+                          <div className="h-fill h-fill--alt" style={{ width: `${(r.value / maxReg) * 100}%` }} />
                         </div>
-                        <strong>{money(r.value)}</strong>
                       </div>
                     ))}
                   </div>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            {/* Executive Insights + AI Analyst */}
-            <section className="charts-grid">
-              <div className="panel">
-                <div className="panel-head">
-                  <h2>Automated Executive Summary</h2>
-                </div>
-                <ul className="insights-list">
-                  {report.insights.map((item, idx) => (
-                    <li key={idx}>{item}</li>
-                  ))}
-                </ul>
-              </div>
+              <section className="row row--ai">
+                <div className="card panel ai-panel">
+                  <div className="panel-head">
+                    <div className="panel-head__title">
+                      <span className="icon-tile icon-tile--teal-strong"><Icon name="sparkle" /></span>
+                      <div>
+                        <h2>AI data analyst</h2>
+                        <p>Ask in plain English. Runs read-only SQL on this dataset.</p>
+                      </div>
+                    </div>
+                    <span className="pill pill--teal-soft">NL → SQL</span>
+                  </div>
+                  <div className="starter-chips">
+                    {STARTER_QUESTIONS.map((sq) => (
+                      <button
+                        type="button"
+                        key={sq}
+                        className="chip"
+                        onClick={() => submitQuestion(sq)}
+                        disabled={asking}
+                      >
+                        {sq}
+                      </button>
+                    ))}
+                  </div>
 
-              <div className="panel ai-panel">
-                <div className="panel-head">
-                  <h2>AI Data Analyst (Ask Your Data)</h2>
-                  <span className="badge badge--green">NL &rarr; SQL</span>
-                </div>
-                <div className="starter-chips">
-                  {STARTER_QUESTIONS.map((sq) => (
-                    <button
-                      type="button"
-                      key={sq}
-                      className="chip"
-                      onClick={() => submitQuestion(sq)}
-                      disabled={asking}
-                    >
-                      {sq}
-                    </button>
-                  ))}
-                </div>
-                <form
-                  className="ask-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    submitQuestion();
-                  }}
-                >
-                  <input
-                    value={question}
-                    onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="Ask anything: e.g., What are the top products by revenue?"
-                    required
-                  />
-                  <button type="submit" className="btn btn-primary" disabled={asking}>
-                    {asking ? "Analyzing…" : "Ask AI"}
-                  </button>
-                </form>
-
-                {qaHistory.length > 0 ? (
-                  <div className="qa-results">
-                    {qaHistory.map((qa, i) => (
-                      <div className="qa-card" key={i}>
-                        <div className="qa-head">
-                          <strong>{qa.question}</strong>
-                          <span className="badge badge--blue">{qa.provider}</span>
-                        </div>
-                        <p className="qa-answer">{qa.answer}</p>
-                        <pre className="qa-sql">{qa.sql}</pre>
-                        {qa.rows.length > 0 ? (
-                          <div className="table-wrap small-table">
-                            <table>
-                              <thead>
-                                <tr>
-                                  {qa.columns.map((col) => (
-                                    <th key={col}>{col}</th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {qa.rows.slice(0, 6).map((r, rIdx) => (
-                                  <tr key={rIdx}>
-                                    {qa.columns.map((col) => (
-                                      <td key={col}>{String(r[col] ?? "")}</td>
+                  {qaHistory.length > 0 ? (
+                    <div className="qa-results">
+                      {qaHistory.map((qa, i) => (
+                        <div className="qa-thread" key={i}>
+                          <div className="qa-question">{qa.question}</div>
+                          <div className="qa-card">
+                            <div className="qa-answer">
+                              <p>{qa.answer}</p>
+                              <span className="pill pill--neutral">{qa.provider}</span>
+                            </div>
+                            <pre className="qa-sql">{qa.sql}</pre>
+                            {qa.rows.length > 0 ? (
+                              <div className="table-wrap">
+                                <table className="data-table data-table--compact">
+                                  <thead>
+                                    <tr>
+                                      {qa.columns.map((col) => (
+                                        <th key={col}>{col}</th>
+                                      ))}
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {qa.rows.slice(0, 6).map((r, rIdx) => (
+                                      <tr key={rIdx}>
+                                        {qa.columns.map((col) => (
+                                          <td key={col}>{String(r[col] ?? "")}</td>
+                                        ))}
+                                      </tr>
                                     ))}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
+                                  </tbody>
+                                </table>
+                              </div>
+                            ) : null}
                           </div>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            </section>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="qa-empty">
+                      Pick a starter question or type your own. You’ll see the answer, the SQL that produced it and
+                      the result rows.
+                    </div>
+                  )}
 
-            {/* Cleaned Data Explorer */}
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Cleaned Data Explorer ({filteredRows.length} shown)</h2>
-                <input
-                  className="search-box"
-                  type="search"
-                  placeholder="Filter rows…"
-                  value={tableFilter}
-                  onChange={(e) => setTableFilter(e.target.value)}
-                />
-              </div>
-              {preview && filteredRows.length > 0 ? (
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        {Object.keys(filteredRows[0]).map((col) => (
-                          <th key={col}>{col}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredRows.slice(0, 15).map((row, idx) => (
-                        <tr key={idx}>
+                  <form
+                    className="ask-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      submitQuestion();
+                    }}
+                  >
+                    <input
+                      value={question}
+                      onChange={(e) => setQuestion(e.target.value)}
+                      placeholder="Ask anything about this dataset…"
+                      aria-label="Ask a question about this dataset"
+                      required
+                    />
+                    <button type="submit" className="btn btn-primary" disabled={asking}>
+                      {asking ? "Analyzing…" : "Ask AI"}
+                    </button>
+                  </form>
+                </div>
+
+                <div className="card panel">
+                  <div className="panel-head">
+                    <div>
+                      <h2>Executive summary</h2>
+                      <p>Written automatically from the cleaned data</p>
+                    </div>
+                  </div>
+                  <ul className="insights-list">
+                    {report.insights.map((item, idx) => (
+                      <li key={idx}>
+                        <span className="icon-tile icon-tile--sm icon-tile--amber">
+                          <Icon name="insight" size={16} />
+                        </span>
+                        <p>{item}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+
+              <section className="card panel panel--flush">
+                <div className="panel-head panel-head--padded">
+                  <div>
+                    <h2>Cleaned data explorer</h2>
+                    <p>{filteredRows.length} rows shown · first 15 displayed</p>
+                  </div>
+                  <label className="search-box">
+                    <Icon name="search" size={16} />
+                    <input
+                      type="search"
+                      placeholder="Filter rows…"
+                      aria-label="Filter rows"
+                      value={tableFilter}
+                      onChange={(e) => setTableFilter(e.target.value)}
+                    />
+                  </label>
+                </div>
+                {preview && filteredRows.length > 0 ? (
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
                           {Object.keys(filteredRows[0]).map((col) => (
-                            <td key={col}>{String(row[col])}</td>
+                            <th key={col}>{col}</th>
                           ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="muted">No matching rows.</p>
-              )}
-            </section>
-          </>
-        )}
-      </main>
+                      </thead>
+                      <tbody>
+                        {filteredRows.slice(0, 15).map((row, idx) => (
+                          <tr key={idx}>
+                            {Object.keys(filteredRows[0]).map((col) => (
+                              <td key={col}>{String(row[col])}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="muted panel-empty">No matching rows.</p>
+                )}
+              </section>
+            </>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
