@@ -1,23 +1,51 @@
-# MetricLens AI — AI-Powered Business Reporting & Analytics
+# MetricLens AI
 
-**Turn messy Excel and CSV spreadsheets into cleaned SQL tables, interactive KPI dashboards, and plain-English AI insights.**
+**Upload a messy Excel or CSV export, get a clean live dashboard and plain-English answers about your numbers.**
 
-## Problem
-Small businesses waste hours every week manually fixing duplicate rows, inconsistent dates, and broken currency strings in Excel before they can even see revenue trends or regional performance.
+Teams lose hours every week fixing duplicate rows, broken dates and currency strings in spreadsheets before they can even see their revenue. MetricLens AI cleans the file automatically, stores it as a queryable table, and turns it into a KPI dashboard you can ask questions in plain English.
 
-## Solution
-MetricLens AI automates the entire pipeline:
-1. **Upload CSV / Excel (`.csv`, `.xlsx`, `.xls`)** — or click **Load Sample Messy Sales CSV** for an instant demo.
-2. **Automated Data Hygiene (Pandas)** — Drops blank/duplicate rows, normalizes SQL-safe headers, strips currency formatting (`$1,240.00` → `1240.0`), standardizes dates (`YYYY-MM-DD`), and records a Before → After cleaning report.
-3. **Queryable SQL Storage (SQLite)** — Stores every cleaned dataset into its own SQL table (`ds_<id>`) with 1-click cleaned CSV export.
-4. **Executive Dashboard & Charts (React + Vite)** — Computes Revenue, Orders, AOV, Gross Margin, Monthly Trends, Category & Region breakdowns, and automated executive insights.
-5. **AI Data Analyst (`POST /api/datasets/{id}/ask`)** — Translates natural-language questions into validated read-only `SELECT` SQL queries via Gemini API (with a built-in deterministic SQL analyst engine when Gemini is disabled locally).
+**▶ Try it live: https://metriclens-ai.onrender.com** (click **Load Sample Messy Sales CSV** for an instant demo)
+
+Built by [FlexSprint](https://flexsprint-agency.onrender.com), an AI automation and web studio. Want this for your business? [Book a free 15-minute audit](https://flexsprint-agency.onrender.com/#contact).
+
+> The demo runs on a free hosting tier, so the first visit after a quiet spell can take up to a minute to wake up.
+
+## Screenshots
+
+<!-- Add PNGs to docs/screenshots/ and uncomment:
+| Dashboard | Ask in plain English |
+|---|---|
+| ![Dashboard](docs/screenshots/01-dashboard.png) | ![Ask a question](docs/screenshots/02-ask.png) |
+
+| Cleaning report (before / after) |
+|---|
+| ![Cleaning report](docs/screenshots/03-cleaning.png) |
+-->
+
+## What it does
+
+1. **Upload CSV or Excel** (`.csv`, `.xlsx`, `.xls`), or load the built-in messy sample.
+2. **Automatic cleanup:** drops blank and duplicate rows, normalises headers, strips currency formatting (`$1,240.00` → `1240.0`), standardises dates, and shows a before/after cleaning report.
+3. **Queryable storage:** every cleaned dataset becomes its own SQL table, with one-click clean CSV export.
+4. **Executive dashboard:** revenue, orders, average order value, gross margin, monthly trends, category and region breakdowns, and automated insights.
+5. **Ask in plain English:** questions are translated into validated, read-only `SELECT` queries (Gemini API, with a built-in deterministic analyst when AI is disabled).
+
+## Tech stack
+
+| Component | Technology |
+|---|---|
+| Frontend | React + Vite |
+| Backend | Python + FastAPI, Pandas |
+| Storage | SQLite |
+| AI | Gemini API, with a deterministic fallback |
+| Testing | pytest, Vitest |
+| Hosting | Render (single Docker image serving API + frontend) |
 
 ## Running Locally
 
 ### Backend (FastAPI — Port 8001)
 ```powershell
-cd D:\OProject\business-reporting-analytics\backend
+cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
@@ -26,7 +54,7 @@ uvicorn app.main:app --port 8001 --reload
 
 ### Frontend (React + Vite — Port 5174)
 ```powershell
-cd D:\OProject\business-reporting-analytics\frontend
+cd frontend
 npm install
 npm run dev
 ```
@@ -35,7 +63,7 @@ Open **`http://localhost:5174/`**.
 
 ## Testing
 ```powershell
-cd D:\OProject\business-reporting-analytics\backend
+cd backend
 .\.venv\Scripts\python.exe -m pytest
 
 cd ..\frontend

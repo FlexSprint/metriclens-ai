@@ -1075,3 +1075,110 @@ code,
   .ml-hero, .ml-hero--empty { padding: 24px; }
   .ml-hero--empty h1 { font-size: 28px; }
 }
+
+/* ---------- Redesign v2: dark frame, white rounded workspace, pill badges (teal accent) ---------- */
+
+:root {
+  --side: #061312;
+  --side-2: #12211f;
+  --side-line: #1a2b29;
+  --border: #ececf0;
+  --border-soft: #f1f1f4;
+}
+
+body {
+  background: var(--side);
+}
+
+.ml-shell {
+  background: var(--side);
+}
+
+.ml-sidebar {
+  width: 240px;
+}
+
+.ml-main {
+  background: #fff;
+  margin: 8px 8px 8px 0;
+  border-radius: 20px;
+  min-height: calc(100vh - 16px);
+  overflow: clip;
+}
+
+.ml-topbar {
+  position: static;
+  background: #fff;
+  backdrop-filter: none;
+  border-bottom: 0;
+  padding: 22px 28px 4px;
+}
+
+.ml-content {
+  padding: 16px 28px 44px;
+}
+
+.panel,
+.kpi-card {
+  box-shadow: none;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.btn,
+.btn-outline {
+  box-shadow: none;
+  border-radius: 10px;
+}
+
+.btn-outline {
+  border-color: #dcdce2;
+}
+
+.btn-outline:hover {
+  background: #f4f4f6;
+  border-color: #dcdce2;
+}
+
+.btn-primary {
+  background: var(--primary);
+}
+
+.data-table th {
+  background: #f1f1f4;
+  color: #55555f;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-bottom: 0;
+}
+
+.data-table td {
+  border-bottom: 1px solid var(--border);
+}
+
+.data-table tbody tr:hover td {
+  background: #fafafb;
+}
+
+.chip {
+  border-radius: 999px;
+}
+
+.search-box {
+  background: #f4f4f6;
+  border-color: transparent;
+  border-radius: 12px;
+}
+
+.search-box:focus-within {
+  background: #fff;
+  border-color: var(--primary);
+}
+
+@media (max-width: 900px) {
+  .ml-main {
+    margin: 0;
+    border-radius: 0;
+  }
+}
